@@ -1,6 +1,6 @@
 // ============================ LedgerFlow — Data layer (IndexedDB) ============================
 const DB_NAME = 'ledgerflow_db';
-const DB_VERSION = 5;
+const DB_VERSION = 4;
 
 let db = null;
 
@@ -11,7 +11,6 @@ function openDB() {
       const d = req.result;
       const tx = e.target.transaction;
 
-      // Transactions
       if (!d.objectStoreNames.contains('transactions')) {
         const ts = d.createObjectStore('transactions', { keyPath: 'id', autoIncrement: true });
         ts.createIndex('date', 'date', { unique: false });
@@ -20,34 +19,13 @@ function openDB() {
         ts.createIndex('categoryId', 'categoryId', { unique: false });
         ts.createIndex('recurringId', 'recurringId', { unique: false });
       }
-      // Accounts
-      if (!d.objectStoreNames.contains('accounts')) {
-        d.createObjectStore('accounts', { keyPath: 'id', autoIncrement: true });
-      }
-      // Categories
-      if (!d.objectStoreNames.contains('categories')) {
-        d.createObjectStore('categories', { keyPath: 'id', autoIncrement: true });
-      }
-      // Currencies
-      if (!d.objectStoreNames.contains('currencies')) {
-        d.createObjectStore('currencies', { keyPath: 'code' });
-      }
-      // Budgets
-      if (!d.objectStoreNames.contains('budgets')) {
-        d.createObjectStore('budgets', { keyPath: 'id', autoIncrement: true });
-      }
-      // Recurring templates
-      if (!d.objectStoreNames.contains('recurring')) {
-        d.createObjectStore('recurring', { keyPath: 'id', autoIncrement: true });
-      }
-      // Savings goals
-      if (!d.objectStoreNames.contains('goals')) {
-        d.createObjectStore('goals', { keyPath: 'id', autoIncrement: true });
-      }
-      // Settings key/value
-      if (!d.objectStoreNames.contains('settings')) {
-        d.createObjectStore('settings', { keyPath: 'key' });
-      }
+      if (!d.objectStoreNames.contains('accounts')) d.createObjectStore('accounts', { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains('categories')) d.createObjectStore('categories', { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains('currencies')) d.createObjectStore('currencies', { keyPath: 'code' });
+      if (!d.objectStoreNames.contains('budgets')) d.createObjectStore('budgets', { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains('recurring')) d.createObjectStore('recurring', { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains('goals')) d.createObjectStore('goals', { keyPath: 'id', autoIncrement: true });
+      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
     };
     req.onsuccess = () => { db = req.result; resolve(db); };
     req.onerror = () => reject(req.error);
@@ -59,7 +37,6 @@ function getStore(name, mode = 'readonly') {
   return db.transaction([name], mode).objectStore(name);
 }
 
-// ---------- Generic helpers ----------
 async function put(storeName, data) {
   const store = getStore(storeName, 'readwrite');
   return new Promise((resolve, reject) => {
@@ -78,11 +55,10 @@ async function del(storeName, id) {
   });
 }
 
-async function getAll(storeName, indexName = null, range = null) {
+async function getAll(storeName) {
   const store = getStore(storeName);
-  const target = indexName ? store.index(indexName) : store;
   return new Promise((resolve, reject) => {
-    const r = range ? target.getAll(range) : target.getAll();
+    const r = store.getAll();
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
@@ -106,20 +82,17 @@ async function clearStore(storeName) {
   });
 }
 
-// ---------- Settings ----------
 const DEFAULT_SETTINGS = {
-  theme: 'light',           // light | dark | system
+  theme: 'light',
   currency: 'USD',
-  weekStart: 1,             // 1=Mon, 0=Sun
+  weekStart: 1,
   monthStart: 1,
   budgetMode: false,
-  budgetPeriod: 'month',    // month | week
+  budgetPeriod: 'month',
   budgetLimit: '0',
-  passcode: null,           // string PIN or null
-  passcodeType: 'pin',      // pin | biometric (simulated)
-  passcodeTimeout: 30,      // seconds
+  passcode: null,
+  passcodeTimeout: 30,
   firstRun: true,
-  accountsLimit: null,      // null = unlimited
   darkMode: false,
 };
 
@@ -140,11 +113,10 @@ async function loadSettings() {
   return s;
 }
 
-// ---------- Seed defaults ----------
 const DEFAULT_CATEGORIES = [
   { name: 'Food & Dining', type: 'expense', icon: '🍽️', color: '#ef4444' },
   { name: 'Transport', type: 'expense', icon: '🚗', color: '#f59e0b' },
-  { name: 'Shopping', type: 'expense', icon: '🛒', color: '#ec4899' },
+  { name: 'Shopping', type: 'expense', icon: '🛍️', color: '#ec4899' },
   { name: 'Bills & Utilities', type: 'expense', icon: '💡', color: '#f97316' },
   { name: 'Housing / Rent', type: 'expense', icon: '🏠', color: '#8b5cf6' },
   { name: 'Healthcare', type: 'expense', icon: '💊', color: '#14b8a6' },
@@ -169,25 +141,19 @@ const DEFAULT_CURRENCIES = [
   { code: 'JPY', symbol: '¥', rateToMain: '144.50', isMain: false },
   { code: 'CAD', symbol: 'C$', rateToMain: '1.36', isMain: false },
   { code: 'AUD', symbol: 'A$', rateToMain: '1.52', isMain: false },
-  { code: 'CHF', symbol: 'Fr', rateToMain: '0.88', isMain: false },
-  { code: 'CNY', symbol: '¥', rateToMain: '7.24', isMain: false },
   { code: 'INR', symbol: '₹', rateToMain: '83.40', isMain: false },
 ];
 
 async function seedDefaults() {
-  const settings = await loadSettings();
-  if (!settings.firstRun) return;
+  const accounts = await getAll('accounts');
+  if (accounts.length > 0) return;
 
-  // Categories
   for (const c of DEFAULT_CATEGORIES) await put('categories', c);
-  // Accounts
   for (const a of DEFAULT_ACCOUNTS) await put('accounts', a);
-  // Currencies
   for (const c of DEFAULT_CURRENCIES) await put('currencies', c);
-  await setSetting('firstRun', false);
+  // firstRun is set to false in finishOnboard(), not here
 }
 
-// ---------- Exports ----------
 window.ldb = {
   openDB, put, del, getAll, getById, clearStore,
   getSetting, setSetting, loadSettings, seedDefaults,
