@@ -1,0 +1,43 @@
+{
+  "name": "LedgerFlow",
+  "short_name": "LedgerFlow",
+  "description": "Privacy-first budgeting & expense tracker. Everything Monefy does, plus more — offline, on your device, no bank login required.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["finance", "productivity", "utilities"],
+  "lang": "en",
+  "dir": "ltr",
+  "shortcuts": [
+    {
+      "name": "New Expense",
+      "short_name": "Expense",
+      "description": "Quickly log a new expense",
+      "url": "/?action=expense",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "New Income",
+      "short_name": "Income",
+      "description": "Quickly log a new income",
+      "url": "/?action=income",
+      "icons": [{ "src": "icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

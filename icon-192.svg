@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#grad)" rx="220"/>
+  <!-- LF monogram / upward line -->
+  <path d="M290 740 L340 740 L430 420 L520 740 L570 740 L660 300 L710 300 L800 660 L740 660 L650 740 Z" fill="#10b981"/>
+  <circle cx="760" cy="260" r="40" fill="#3b82f6" opacity="0.9"/>
+  <circle cx="860" cy="340" r="24" fill="#34d399" opacity="0.8"/>
+</svg>

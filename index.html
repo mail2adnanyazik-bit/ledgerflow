@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="LedgerFlow" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>LedgerFlow — Privacy-First Budgeting</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon-512.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+</head>
+<body>
+  <!-- ============================ PASSCODE / LOCK SCREEN ============================ -->
+  <div id="lock-screen" class="screen hidden">
+    <div class="lock-container">
+      <div class="lock-header">
+        <div class="app-mark">LF</div>
+        <h1>LedgerFlow</h1>
+        <p class="lock-sub">Enter your PIN to continue</p>
+      </div>
+      <div class="lock-dots" id="lock-dots">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      </div>
+      <div class="lock-numpad">
+        <button class="numpad-btn" data-key="1">1</button>
+        <button class="numpad-btn" data-key="2">2</button>
+        <button class="numpad-btn" data-key="3">3</button>
+        <button class="numpad-btn" data-key="4">4</button>
+        <button class="numpad-btn" data-key="5">5</button>
+        <button class="numpad-btn" data-key="6">6</button>
+        <button class="numpad-btn" data-key="7">7</button>
+        <button class="numpad-btn" data-key="8">8</button>
+        <button class="numpad-btn" data-key="9">9</button>
+        <button class="numpad-btn numpad-btn-empty" disabled></button>
+        <button class="numpad-btn" data-key="0">0</button>
+        <button class="numpad-btn numpad-btn-delete" data-key="delete">
+          <svg width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p class="lock-error" id="lock-error" role="alert"></p>
+      <p class="lock-help" id="lock-help">Forgot PIN? Uninstall &amp; reinstall (data will be reset unless you have a backup).</p>
+    </div>
+  </div>
+
+  <!-- ============================ ONBOARDING ============================ -->
+  <div id="onboarding" class="screen hidden">
+    <div class="onboard-container">
+      <div class="onboard-header">
+        <div class="app-mark">LF</div>
+        <h1>Welcome to LedgerFlow</h1>
+      </div>
+      <div class="onboard-steps">
+        <div class="onboard-card step active" data-step="1">
+          <div class="step-num">01</div>
+          <h2>Keep it private</h2>
+          <p>Your data lives on <b>your device only</b> — encrypted in IndexedDB. No bank logins, no ads, no tracking. You own everything.</p>
+        </div>
+        <div class="onboard-card step" data-step="2">
+          <div class="step-num">02</div>
+          <h2>Two-tap entry</h2>
+          <p>Tap + or –, enter an amount, pick a category. Done. Logging a coffee takes under 5 seconds.</p>
+        </div>
+        <div class="onboard-card step" data-step="3">
+          <div class="step-num">03</div>
+          <h2>See where it goes</h2>
+          <p>A live donut chart shows your spending by category. Weekly or monthly budgets with progress rings keep you honest.</p>
+        </div>
+        <div class="onboard-card step" data-step="4">
+          <div class="step-num">04</div>
+          <h2>Back it up</h2>
+          <p>Export to CSV/JSON anytime. Sync across devices with your own encrypted backup file. Set recurring bills once, forget them.</p>
+        </div>
+      </div>
+      <div class="onboard-nav">
+        <button id="onboard-back" class="ghost-btn" style="display:none">Back</button>
+        <span id="onboard-page" class="page-indicator">1 / 4</span>
+        <button id="onboard-next" class="primary-btn">Next</button>
+        <button id="onboard-skip" class="ghost-btn skip-btn">Skip setup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ MAIN APP ============================ -->
+  <div id="app" class="screen hidden app-shell">
+    <!-- Top bar -->
+    <header class="app-header">
+      <button class="icon-btn menu-toggle" aria-label="Open menu" title="Menu">
+        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <div class="header-center">
+        <div class="period-chip" id="period-chip" title="Tap to change period">This month</div>
+        <div class="money-row" id="money-row">
+          <span class="money income" id="money-income">+0.00</span>
+          <span class="money expense" id="money-expense">–0.00</span>
+          <span class="money balance" id="money-balance">0.00</span>
+        </div>
+      </div>
+      <button class="icon-btn quick-add" id="quick-add-fab" aria-label="Quick add">
+        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </header>
+
+    <!-- Donut chart + budget ring -->
+    <section class="chart-section">
+      <div class="donut-wrap">
+        <canvas id="donutChart" width="260" height="260"></canvas>
+        <div class="donut-center">
+          <div class="center-big" id="center-total">0.00</div>
+          <div class="center-label" id="center-label">spent</div>
+        </div>
+        <div class="budget-ring" id="budget-ring" style="display:none">
+          <div class="ring-label">Budget remaining</div>
+          <div class="ring-value" id="ring-value">100%</div>
+          <div class="ring-bar"><div class="ring-fill" id="ring-fill" style="width:100%"></div></div>
+          <div class="ring-cap" id="ring-cap">0.00 / 0.00</div>
+        </div>
+      </div>
+      <div class="chart-actions">
+        <button class="chip-btn period-selector" id="period-selector">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="16" y1="10" x2="16" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg>
+          <span>This month</span>
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <button class="chip-btn toggle-chart" id="toggle-chart">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><line x1="18" y1="20" x2="18" y2="4"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="4"/></svg>
+          <span>List</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Transaction list -->
+    <section class="list-section" id="list-section" style="display:none">
+      <div class="list-header">
+        <h3>Recent transactions</h3>
+        <button class="icon-btn filter-btn" id="filter-btn" title="Filter">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><polygon points="22 3 2 3 10 12.46 22 3"/><line x1="12" y1="17" x2="12" y2="13"/><line x1="9.2" y1="17.5" x2="9.2" y2="17.5"/><line x1="14.8" y1="17.5" x2="14.8" y2="17.5"/></svg>
+        </button>
+      </div>
+      <div class="empty-state" id="empty-state" style="display:none">
+        <div class="empty-icon">💰</div>
+        <p>No transactions yet</p>
+        <p class="empty-hint">Tap <span class="kbd">+</span> to log your first income or <span class="kbd">–</span> for an expense.</p>
+      </div>
+      <div class="tx-list" id="tx-list"></div>
+      <div class="list-footer" id="list-footer">
+        <span id="footer-summary"></span>
+      </div>
+    </section>
+
+    <!-- Floating action: expense / income -->
+    <div class="fab-layer" id="fab-layer" style="display:none">
+      <div class="fab-bg" id="fab-bg"></div>
+      <button class="fab-circle fab-expense" id="fab-expense" title="New expense">
+        <span class="fab-sign">–</span><span class="fab-label">Expense</span>
+      </button>
+      <button class="fab-circle fab-income" id="fab-income" title="New income">
+        <span class="fab-sign">+</span><span class="fab-label">Income</span>
+      </button>
+      <button class="fab-close" id="fab-close" title="Close">
+        <svg width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- ============================ MODAL: ADD / EDIT TRANSACTION ============================ -->
+    <div class="modal-overlay" id="modal-overlay" style="display:none"></div>
+    <div class="modal" id="add-modal" style="display:none">
+      <div class="modal-header">
+        <button class="icon-btn modal-close" id="modal-close" title="Close">
+          <svg width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <h2 id="modal-title">New expense</h2>
+      </div>
+      <div class="modal-body">
+        <!-- Type toggle -->
+        <div class="type-toggle">
+          <button class="type-btn type-expense active" id="type-expense" data-type="expense">– Expense</button>
+          <button class="type-btn type-income" id="type-income" data-type="income">+ Income</button>
+          <button class="type-btn type-transfer" id="type-transfer" data-type="transfer">↔ Transfer</button>
+        </div>
+
+        <!-- Amount -->
+        <div class="field">
+          <label>Amount</label>
+          <div class="amount-input">
+            <span class="currency-symbol" id="currency-symbol">$</span>
+            <input type="text" id="tx-amount" inputmode="decimal" placeholder="0.00" maxlength="12" />
+          </div>
+          <div class="calc-keypad" id="calc-keypad">
+            <button class="calc-btn" data-key="7">7</button>
+            <button class="calc-btn" data-key="8">8</button>
+            <button class="calc-btn" data-key="9">9</button>
+            <button class="calc-btn calc-func" data-key="AC">AC</button>
+            <button class="calc-btn" data-key="4">4</button>
+            <button class="calc-btn" data-key="5">5</button>
+            <button class="calc-btn" data-key="6">6</button>
+            <button class="calc-btn calc-func" data-key="+/-">+/-</button>
+            <button class="calc-btn" data-key="1">1</button>
+            <button class="calc-btn" data-key="2">2</button>
+            <button class="calc-btn" data-key="3">3</button>
+            <button class="calc-btn calc-func" data-key=".">.</button>
+            <button class="calc-btn" data-key="0">0</button>
+            <button class="calc-btn calc-func" data-key="00">00</button>
+            <button class="calc-btn calc-func" data-key="⌫">⌫</button>
+          </div>
+        </div>
+
+        <!-- Account -->
+        <div class="field">
+          <label>Account</label>
+          <div class="account-pill" id="account-pill" title="Pick account">Cash • $</div>
+        </div>
+
+        <!-- Category -->
+        <div class="field">
+          <label>Category</label>
+          <div class="category-grid" id="category-grid"></div>
+        </div>
+
+        <!-- Date -->
+        <div class="field">
+          <label>Date</label>
+          <input type="date" id="tx-date" />
+        </div>
+
+        <!-- Note -->
+        <div class="field">
+          <label>Note</label>
+          <input type="text" id="tx-note" placeholder="e.g. Coffee, Groceries" />
+          <div class="note-chips" id="note-chips"></div>
+        </div>
+
+        <!-- Recurring toggle (Monefy Premium feature) -->
+        <div class="field row">
+          <label class="switch-label">
+            <input type="checkbox" id="tx-recurring" />
+            <span class="switch"></span>
+            <span>Repeat this (recurring)</span>
+          </label>
+        </div>
+        <div id="recurring-options" class="recurring-panel hidden">
+          <div class="field">
+            <label>Frequency</label>
+            <select id="tx-frequency">
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly" selected>Monthly</option>
+              <option value="yearly">Yearly</option>
+              <option value="custom">Custom (days)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Start date</label>
+            <input type="date" id="tx-recur-start" />
+          </div>
+          <div class="field">
+            <label>End date (optional)</label>
+            <input type="date" id="tx-recur-end" />
+          </div>
+          <div class="field">
+            <label>Custom interval (days)</label>
+            <input type="number" id="tx-recur-custom" min="1" value="30" />
+          </div>
+        </div>
+
+        <!-- Hidden: editing id -->
+        <input type="hidden" id="tx-editing-id" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn outline" id="modal-delete" style="display:none">Delete</button>
+        <button class="btn outline" id="modal-cancel">Cancel</button>
+        <button class="btn primary" id="modal-save">Save</button>
+      </div>
+    </div>
+
+    <!-- ============================ SIDE MENU ============================ -->
+    <div class="menu-backdrop" id="menu-backdrop" style="display:none"></div>
+    <div class="side-menu" id="side-menu" style="display:none">
+      <div class="menu-header">
+        <div class="app-mark">LF</div>
+        <div>
+          <div class="menu-app-title">LedgerFlow</div>
+          <div class="menu-user" id="menu-user">Guest</div>
+        </div>
+        <button class="icon-btn menu-close" id="menu-close" title="Close menu">
+          <svg width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <nav class="menu-nav">
+        <button class="menu-item active" id="m-dashboard">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="16" y1="10" x2="16" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="menu-item" id="m-transactions">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M17 2l6.18 6"/><path d="M14 6v7a4 4 0 00-.77 1.92l-3 7.5a.3.3 0 01-.4.14H9.5a.4.4 0 01-.4-.4V12a7 7 0 10-5.31 2"/><path d="M7 11v7a6 6 0 01-.77 3.26L7 20"/></svg>
+          <span>Transactions</span>
+        </button>
+        <button class="menu-item" id="m-budgets">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="16" y1="10" x2="16" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg>
+          <span>Budgets</span>
+        </button>
+        <button class="menu-item" id="m-accounts">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><line x1="19" y1="2" x2="3" y2="14"/><line x1="12" y1="14" x2="5" y2="20"/><line x1="12" y1="14" x2="19" y2="20"/><path d="M20 6h-8a2 2 0 00-2 2H6a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V8a2 2 0 002-2z"/></svg>
+          <span>Accounts</span>
+        </button>
+        <button class="menu-item" id="m-categories">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Categories</span>
+        </button>
+        <button class="menu-item" id="m-currencies">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2" ry="2"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M7 18h7m13 0H8M7 6h7m13 0H8"/></svg>
+          <span>Currencies</span>
+        </button>
+        <button class="menu-item" id="m-recurring">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 2v20"/><path d="M5 9h14M5 15h14"/></svg>
+          <span>Recurring bills</span>
+        </button>
+        <button class="menu-item" id="m-goals">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          <span>Savings goals</span>
+        </button>
+        <button class="menu-item" id="m-calendar">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="16" y1="10" x2="16" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg>
+          <span>Calendar</span>
+        </button>
+        <button class="menu-item" id="m-insights">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="5" cy="5" r="2"/></svg>
+          <span>Insights</span>
+        </button>
+        <button class="menu-item section-divider" style="cursor:default">Settings</button>
+        <button class="menu-item" id="m-settings">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 012-2 2 2 0 012 2h.09A1.65 1.65 0 004.6 11a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001.82.33"/></svg>
+          <span>Settings</span>
+        </button>
+        <button class="menu-item danger" id="m-logout">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Lock app</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ============================ SETTINGS PANEL (slide-over) ============================ -->
+    <div class="settings-overlay" id="settings-overlay" style="display:none"></div>
+    <div class="settings-panel" id="settings-panel" style="display:none">
+      <div class="settings-header">
+        <h2>Settings</h2>
+        <button class="icon-btn settings-close" id="settings-close" title="Close">
+          <svg width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="settings-body">
+        <div class="settings-section">
+          <h3 class="settings-sec-title">General</h3>
+          <div class="setting-row">
+            <span>Dark theme</span>
+            <label class="switch"><input type="checkbox" id="s-dark" /><span class="switch-slider"></span></label>
+          </div>
+          <div class="setting-row">
+            <span>Main currency</span>
+            <select id="s-currency"></select>
+          </div>
+          <div class="setting-row">
+            <span>First day of week</span>
+            <select id="s-week-start">
+              <option value="1">Monday</option>
+              <option value="0">Sunday</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <span>First day of month</span>
+            <select id="s-month-start"></select>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-sec-title">Budget mode</h3>
+          <div class="setting-row">
+            <label class="switch"><input type="checkbox" id="s-budget-mode" /><span class="switch-slider"></span></span>
+            <span>Enable budget mode</span>
+          </div>
+          <div class="setting-row sub" id="budget-period-row" style="margin-left:16px">
+            <span>Period</span>
+            <select id="s-budget-period">
+              <option value="month">Monthly</option>
+              <option value="week">Weekly</option>
+            </select>
+          </div>
+          <div class="setting-row sub" id="budget-limit-row" style="margin-left:16px">
+            <span>Limit (main currency)</span>
+            <input type="text" id="s-budget-limit" inputmode="decimal" placeholder="0.00" />
+          </div>
+          <div id="budget-mode-hint" class="hint">Sets an overall spending limit shown as a progress ring on the dashboard.</div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-sec-title">Security</h3>
+          <div class="setting-row">
+            <label class="switch"><input type="checkbox" id="s-passcode" /><span class="switch-slider"></span></span>
+            <span>Passcode / biometric lock</span>
+          </div>
+          <div class="setting-row sub" id="passcode-timeout-row" style="margin-left:16px;display:none">
+            <span>Auto-lock after (seconds)</span>
+            <select id="s-passcode-timeout">
+              <option value="30">30 seconds</option>
+              <option value="60">1 minute</option>
+              <option value="300">5 minutes</option>
+              <option value="0">Only on launch</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-sec-title">Data &amp; backup</h3>
+          <div class="setting-row btn-row">
+            <button class="btn outline full" id="btn-export-json">Export JSON backup</button>
+            <button class="btn outline full" id="btn-export-csv">Export CSV</button>
+          </div>
+          <div class="setting-row btn-row">
+            <input type="file" id="file-import" accept=".json,.csv" style="display:none" />
+            <button class="btn outline full" id="btn-import">Import backup</button>
+          </div>
+          <div class="setting-row btn-row danger-row">
+            <button class="btn outline full danger" id="btn-clear-data">Clear all data</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-sec-title">About</h3>
+          <div class="setting-row">
+            <span>Version</span>
+            <span class="mono">LedgerFlow 1.0.0</span>
+          </div>
+          <div class="setting-row">
+            <span>Privacy</span>
+            <span>Local-first. No cloud. No ads. You own your data.</span>
+          </div>
+        </div>
+      </div>
+      <div class="settings-footer">
+        <button class="btn primary full" id="settings-done">Done</button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+  <script>window._chartLoadError = null;</script>
+  <script>
+    // Immediate debug: if this text appears, HTML+inline JS works
+    (function(){
+      try {
+        var d = document.createElement('div');
+        d.textContent = 'LedgerFlow initializing...';
+        d.style.padding = '20px';
+        d.style.fontFamily = 'sans-serif';
+        document.body.appendChild(d);
+        window._debug = true;
+      } catch(e) {
+        window._debugErr = e;
+      }
+    })();
+  </script>
+  <script src="js/db.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    // Global error handler — show any uncaught errors on screen
+    window.addEventListener('error', function(e) {
+      var el = document.createElement('div');
+      el.style.cssText = 'padding:20px;background:#fee2e2;color:#991b1b;border:1px solid #ef4444;border-radius:8px;font-family:sans-serif;max-width:600px;margin:40px auto;z-index:9999;';
+      el.innerHTML = '<h3 style="margin:0 0 10px">LedgerFlow error</h3><pre style="font-size:0.85em;white-space:pre-wrap;background:#fef2f2;padding:10px;border-radius:4px;">' + (e.error ? e.error.stack || e.error.message : e.message) + '</pre>';
+      document.body.insertAdjacentElement('afterbegin', el);
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      var el = document.createElement('div');
+      el.style.cssText = 'padding:20px;background:#fee2e2;color:#991b1b;border:1px solid #ef4444;border-radius:8px;font-family:sans-serif;max-width:600px;margin:40px auto;z-index:9999;';
+      el.innerHTML = '<h3 style="margin:0 0 10px">LedgerFlow unhandled rejection</h3><pre style="font-size:0.85em;white-space:pre-wrap;background:#fef2f2;padding:10px;border-radius:4px;">' + String(e.reason) + '</pre>';
+      document.body.insertAdjacentElement('afterbegin', el);
+    });
+  </script>
+</body>
+</html>
