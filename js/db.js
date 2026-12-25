@@ -1,160 +1,157 @@
-// ============================ LedgerFlow — Data layer (IndexedDB) ============================
-const DB_NAME = 'ledgerflow_db';
-const DB_VERSION = 4;
+/* ============================================================
+   LedgerFlow — local data layer (IndexedDB)
+   ============================================================ */
+(function () {
+  'use strict';
+  const DB_NAME = 'ledgerflow';
+  const DB_VERSION = 1;
+  const STORES = ['transactions', 'accounts', 'categories', 'currencies', 'budgets', 'goals', 'recurring', 'settings'];
+  let dbPromise = null;
 
-let db = null;
+  function keyPathFor(store) {
+    if (store === 'currencies') return 'code';
+    if (store === 'settings') return 'key';
+    return 'id';
+  }
 
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = (e) => {
-      const d = req.result;
-      const tx = e.target.transaction;
+  function open() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) { reject(new Error('IndexedDB is not available in this browser')); return; }
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        STORES.forEach((name) => {
+          if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: keyPathFor(name) });
+        });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => { try { db.close(); } catch (e) {} };
+        resolve(db);
+      };
+      req.onerror = () => reject(req.error || new Error('Could not open the local database'));
+      req.onblocked = () => reject(new Error('Local database is blocked by another tab'));
+    });
+    return dbPromise;
+  }
 
-      if (!d.objectStoreNames.contains('transactions')) {
-        const ts = d.createObjectStore('transactions', { keyPath: 'id', autoIncrement: true });
-        ts.createIndex('date', 'date', { unique: false });
-        ts.createIndex('type', 'type', { unique: false });
-        ts.createIndex('accountId', 'accountId', { unique: false });
-        ts.createIndex('categoryId', 'categoryId', { unique: false });
-        ts.createIndex('recurringId', 'recurringId', { unique: false });
-      }
-      if (!d.objectStoreNames.contains('accounts')) d.createObjectStore('accounts', { keyPath: 'id', autoIncrement: true });
-      if (!d.objectStoreNames.contains('categories')) d.createObjectStore('categories', { keyPath: 'id', autoIncrement: true });
-      if (!d.objectStoreNames.contains('currencies')) d.createObjectStore('currencies', { keyPath: 'code' });
-      if (!d.objectStoreNames.contains('budgets')) d.createObjectStore('budgets', { keyPath: 'id', autoIncrement: true });
-      if (!d.objectStoreNames.contains('recurring')) d.createObjectStore('recurring', { keyPath: 'id', autoIncrement: true });
-      if (!d.objectStoreNames.contains('goals')) d.createObjectStore('goals', { keyPath: 'id', autoIncrement: true });
-      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+  function wrap(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  function done(transaction) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('Transaction aborted'));
+    });
+  }
+  async function store(name, mode) {
+    const db = await open();
+    return db.transaction(name, mode || 'readonly').objectStore(name);
+  }
+
+  async function getAll(name) { return wrap((await store(name)).getAll()); }
+  async function get(name, key) { return wrap((await store(name)).get(key)); }
+  async function put(name, value) { const s = await store(name, 'readwrite'); return wrap(s.put(value)); }
+  async function del(name, key) { const s = await store(name, 'readwrite'); return wrap(s.delete(key)); }
+  async function clear(name) { const s = await store(name, 'readwrite'); return wrap(s.clear()); }
+  async function count(name) { return wrap((await store(name)).count()); }
+  async function replaceAll(name, rows) {
+    const db = await open();
+    const t = db.transaction(name, 'readwrite');
+    const s = t.objectStore(name);
+    s.clear();
+    (rows || []).forEach((row) => s.put(row));
+    await done(t);
+  }
+  async function putMany(name, rows) {
+    if (!rows || !rows.length) return;
+    const db = await open();
+    const t = db.transaction(name, 'readwrite');
+    const s = t.objectStore(name);
+    rows.forEach((row) => s.put(row));
+    await done(t);
+  }
+
+  /* ---------- Settings ---------- */
+  async function getSettings() {
+    const rows = await getAll('settings');
+    const out = {};
+    rows.forEach((r) => { out[r.key] = r.value; });
+    return out;
+  }
+  async function setSetting(key, value) { return put('settings', { key, value }); }
+  async function setSettings(obj) {
+    const rows = Object.keys(obj).map((key) => ({ key, value: obj[key] }));
+    return putMany('settings', rows);
+  }
+
+  /* ---------- Defaults ---------- */
+  const DEFAULT_CATEGORIES = [
+    { id: 'c_food', name: 'Food & Dining', type: 'expense', icon: '🍽️', color: '#f59e0b' },
+    { id: 'c_groceries', name: 'Groceries', type: 'expense', icon: '🛒', color: '#22c55e' },
+    { id: 'c_bills', name: 'Bills & Utilities', type: 'expense', icon: '💡', color: '#8b5cf6' },
+    { id: 'c_transport', name: 'Transport', type: 'expense', icon: '🚌', color: '#3b82f6' },
+    { id: 'c_car', name: 'Car', type: 'expense', icon: '🚗', color: '#0ea5e9' },
+    { id: 'c_clothing', name: 'Clothing', type: 'expense', icon: '👕', color: '#ec4899' },
+    { id: 'c_communications', name: 'Communications', type: 'expense', icon: '📱', color: '#06b6d4' },
+    { id: 'c_entertainment', name: 'Entertainment', type: 'expense', icon: '🎬', color: '#a855f7' },
+    { id: 'c_health', name: 'Health', type: 'expense', icon: '💊', color: '#ef4444' },
+    { id: 'c_house', name: 'House', type: 'expense', icon: '🏠', color: '#84cc16' },
+    { id: 'c_leisure', name: 'Leisure', type: 'expense', icon: '🎮', color: '#f472b6' },
+    { id: 'c_pets', name: 'Pets', type: 'expense', icon: '🐾', color: '#d97706' },
+    { id: 'c_sports', name: 'Sports', type: 'expense', icon: '⚽', color: '#10b981' },
+    { id: 'c_tax', name: 'Tax', type: 'expense', icon: '🧾', color: '#64748b' },
+    { id: 'c_toiletries', name: 'Toiletries', type: 'expense', icon: '🧴', color: '#14b8a6' },
+    { id: 'c_travel', name: 'Travel', type: 'expense', icon: '✈️', color: '#f97316' },
+    { id: 'c_education', name: 'Education', type: 'expense', icon: '📚', color: '#6366f1' },
+    { id: 'c_gifts', name: 'Gifts', type: 'expense', icon: '🎁', color: '#e11d48' },
+    { id: 'c_salary', name: 'Salary', type: 'income', icon: '💰', color: '#10b981' },
+    { id: 'c_freelance', name: 'Freelance', type: 'income', icon: '💼', color: '#3b82f6' },
+    { id: 'c_investments', name: 'Investments', type: 'income', icon: '📈', color: '#14b8a6' },
+    { id: 'c_gifts_in', name: 'Gifts', type: 'income', icon: '🎁', color: '#f59e0b' },
+    { id: 'c_other_income', name: 'Other Income', type: 'income', icon: '✨', color: '#64748b' },
+  ];
+
+  const DEFAULT_ACCOUNTS = [
+    { id: 'acc_cash', name: 'Cash', icon: '💵', currency: 'USD', openingBalance: 0, color: '#10b981' },
+    { id: 'acc_card', name: 'Card', icon: '💳', currency: 'USD', openingBalance: 0, color: '#3b82f6' },
+    { id: 'acc_savings', name: 'Savings', icon: '🏦', currency: 'USD', openingBalance: 0, color: '#f59e0b' },
+  ];
+
+  async function seedDefaults() {
+    const [curCount, catCount, acctCount] = await Promise.all([count('currencies'), count('categories'), count('accounts')]);
+    if (curCount === 0) {
+      await replaceAll('currencies', (window.LF_CURRENCIES || []).map(([code, name, symbol, rate]) => ({ code, name, symbol, rate })));
+    }
+    if (catCount === 0) {
+      await replaceAll('categories', DEFAULT_CATEGORIES.map((c) => Object.assign({}, c, { createdAt: Date.now() })));
+    }
+    if (acctCount === 0) {
+      await replaceAll('accounts', DEFAULT_ACCOUNTS.map((a) => Object.assign({}, a, { createdAt: Date.now() })));
+    }
+    const s = await getSettings();
+    const defaults = {
+      firstRun: true, baseCurrency: 'USD', firstDayOfWeek: 1, firstDayOfMonth: 1,
+      theme: 'system', autoLock: '5', name: '', pinHash: null, pinSalt: null,
     };
-    req.onsuccess = () => { db = req.result; resolve(db); };
-    req.onerror = () => reject(req.error);
-  });
-}
+    const patch = {};
+    Object.keys(defaults).forEach((k) => { if (s[k] === undefined) patch[k] = defaults[k]; });
+    if (Object.keys(patch).length) await setSettings(patch);
+  }
 
-function getStore(name, mode = 'readonly') {
-  if (!db) throw new Error('DB not open');
-  return db.transaction([name], mode).objectStore(name);
-}
+  async function resetAll() {
+    for (const name of STORES) await clear(name);
+    await seedDefaults();
+  }
 
-async function put(storeName, data) {
-  const store = getStore(storeName, 'readwrite');
-  return new Promise((resolve, reject) => {
-    const r = store.put(data);
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-async function del(storeName, id) {
-  const store = getStore(storeName, 'readwrite');
-  return new Promise((resolve, reject) => {
-    const r = store.delete(id);
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-async function getAll(storeName) {
-  const store = getStore(storeName);
-  return new Promise((resolve, reject) => {
-    const r = store.getAll();
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-async function getById(storeName, id) {
-  const store = getStore(storeName);
-  return new Promise((resolve, reject) => {
-    const r = store.get(id);
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-async function clearStore(storeName) {
-  const store = getStore(storeName, 'readwrite');
-  return new Promise((resolve, reject) => {
-    const r = store.clear();
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-const DEFAULT_SETTINGS = {
-  theme: 'light',
-  currency: 'USD',
-  weekStart: 1,
-  monthStart: 1,
-  budgetMode: false,
-  budgetPeriod: 'month',
-  budgetLimit: '0',
-  passcode: null,
-  passcodeTimeout: 30,
-  firstRun: true,
-  darkMode: false,
-};
-
-async function getSetting(key, def) {
-  const rows = await getAll('settings');
-  const row = rows.find((r) => r.key === key);
-  if (row) return row.value;
-  return def !== undefined ? def : DEFAULT_SETTINGS[key];
-}
-
-async function setSetting(key, value) {
-  await put('settings', { key, value });
-}
-
-async function loadSettings() {
-  const s = {};
-  for (const k of Object.keys(DEFAULT_SETTINGS)) s[k] = await getSetting(k);
-  return s;
-}
-
-const DEFAULT_CATEGORIES = [
-  { name: 'Food & Dining', type: 'expense', icon: '🍽️', color: '#ef4444' },
-  { name: 'Transport', type: 'expense', icon: '🚗', color: '#f59e0b' },
-  { name: 'Shopping', type: 'expense', icon: '🛍️', color: '#ec4899' },
-  { name: 'Bills & Utilities', type: 'expense', icon: '💡', color: '#f97316' },
-  { name: 'Housing / Rent', type: 'expense', icon: '🏠', color: '#8b5cf6' },
-  { name: 'Healthcare', type: 'expense', icon: '💊', color: '#14b8a6' },
-  { name: 'Entertainment', type: 'expense', icon: '🎬', color: '#d946ef' },
-  { name: 'Groceries', type: 'expense', icon: '🛒', color: '#22c55e' },
-  { name: 'Salary', type: 'income', icon: '💰', color: '#10b981' },
-  { name: 'Freelance', type: 'income', icon: '💼', color: '#3b82f6' },
-  { name: 'Investments', type: 'income', icon: '📈', color: '#06b6d4' },
-  { name: 'Gifts', type: 'income', icon: '🎁', color: '#84cc16' },
-];
-
-const DEFAULT_ACCOUNTS = [
-  { name: 'Cash', icon: '💵', currency: 'USD', openingBalance: '0' },
-  { name: 'Card', icon: '💳', currency: 'USD', openingBalance: '0' },
-  { name: 'Savings', icon: '🏦', currency: 'USD', openingBalance: '0' },
-];
-
-const DEFAULT_CURRENCIES = [
-  { code: 'USD', symbol: '$', rateToMain: '1', isMain: true },
-  { code: 'EUR', symbol: '€', rateToMain: '0.92', isMain: false },
-  { code: 'GBP', symbol: '£', rateToMain: '0.79', isMain: false },
-  { code: 'JPY', symbol: '¥', rateToMain: '144.50', isMain: false },
-  { code: 'CAD', symbol: 'C$', rateToMain: '1.36', isMain: false },
-  { code: 'AUD', symbol: 'A$', rateToMain: '1.52', isMain: false },
-  { code: 'INR', symbol: '₹', rateToMain: '83.40', isMain: false },
-];
-
-async function seedDefaults() {
-  const accounts = await getAll('accounts');
-  if (accounts.length > 0) return;
-
-  for (const c of DEFAULT_CATEGORIES) await put('categories', c);
-  for (const a of DEFAULT_ACCOUNTS) await put('accounts', a);
-  for (const c of DEFAULT_CURRENCIES) await put('currencies', c);
-  // firstRun is set to false in finishOnboard(), not here
-}
-
-window.ldb = {
-  openDB, put, del, getAll, getById, clearStore,
-  getSetting, setSetting, loadSettings, seedDefaults,
-};
+  window.LDB = {
+    open, getAll, get, put, del, clear, count, replaceAll, putMany,
+    getSettings, setSetting, setSettings, seedDefaults, resetAll,
+    DEFAULT_CATEGORIES, DEFAULT_ACCOUNTS, STORES,
+  };
+})();
