@@ -112,7 +112,7 @@
     try {
       /* Opening balances so the demo starts from a sensible place */
       const setOpen = async (acc, bal) => { if (!acc) return; acc.openingBalance = bal; await LDB.put('accounts', acc); };
-      await setOpen(cash, 180);
+      await setOpen(cash, 900);
       if (card && card !== cash) await setOpen(card, 0);
       if (savings && savings !== card && savings !== cash) await setOpen(savings, 3600);
 
